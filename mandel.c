@@ -1,3 +1,8 @@
+/*
+ * Dylan McKinney
+ * CPE2600-121 Lab 11 Multiprocessing - Mandelbrot image generator (colors added)
+ * mandel.c
+ */
 /// 
 //  mandel.c
 //  Based on example code found here:
@@ -160,8 +165,16 @@ Modify this function to make more interesting colors.
 */
 int iteration_to_color( int iters, int max )
 {
-	int color = 0xFFFFFF*iters/(double)max;
-	return color;
+	// Points inside the set (never escaped) are black
+	if(iters >= max) return 0;
+
+	// Points that escaped get a color that cycles with the iteration count
+	// so the edges of the set show bands of red, green and blue
+	int red   = (iters * 5)  % 256;
+	int green = (iters * 11) % 256;
+	int blue  = (iters * 17) % 256;
+
+	return (red << 16) | (green << 8) | blue;
 }
 
 

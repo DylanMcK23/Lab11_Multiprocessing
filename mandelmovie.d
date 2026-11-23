@@ -1,0 +1,1 @@
+mandelmovie.o: mandelmovie.c
