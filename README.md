@@ -26,11 +26,14 @@ Time for 50 frames (1000x1000, 1000 max iterations), measured by running  `bash 
 
 | Processes | Time (s)  |
 |-----------|-----------|
-|1   | 170.392, 199.510 |
-|2   | 70.437, 75.834   |
-|5   | 31.594, 32.380   |
-|10  | 20.581, 24.676   |
-|20  | 18.975, 22.515   |
+|1   | 177.392|
+|2   | 70.437 |
+|5   | 31.594 |
+|10  | 22.581 |
+|20  | 20.975 |
+|50  | 23.605 |
+
+![alt text](image.png)
 
 ## Movie
-`mande.mpg` is included in the repository for Lab11.
+`mandel.mpg` is included in the repository for Lab11.

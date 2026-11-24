@@ -4,7 +4,7 @@
 # Usage: make && ./run_timings.sh
 echo "processes, seconds" > results.csv
 TIMEFORMAT=%R
-for n in 1 2 5 10 20
+for n in 1 2 5 10 20 50
 do
     rm -f mandel*.jpg
     secs=$( { time ./mandelmovie -n $n > /dev/null; } 2>&1 )
