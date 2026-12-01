@@ -1,6 +1,6 @@
 /*
  * Dylan McKinney
- * CPE2600-121 Lab 11 Multiprocessing - Mandelbrot image generator (colors added)
+ * CPE2600-121 Lab 12 Multithreading - Mandelbrot image generator (colors, pthreads)
  * mandel.c
  */
 /// 
@@ -14,13 +14,28 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <pthread.h>
 #include "jpegrw.h"
+
+#define MAX_THREADS 50
+
+// Everything one thread needs to calculate its part of the image.
+// A pthread function only gets one argument, so we pass a pointer to this struct.
+typedef struct thread_data {
+	imgRawImage *img;       // the shared image (each thread writes different rows)
+	double xmin, xmax;      // the full image range in x
+	double ymin, ymax;      // the full image range in y
+	int max;                // max iterations per point
+	int start_row;          // first row this thread calculates
+	int end_row;            // one past the last row this thread calculates
+} thread_data;
 
 // local routines
 static int iteration_to_color( int i, int max );
 static int iterations_at_point( double x, double y, int max );
 static void compute_image( imgRawImage *img, double xmin, double xmax,
-									double ymin, double ymax, int max );
+									double ymin, double ymax, int max, int num_threads );
+static void *compute_rows( void *arg );
 static void show_help();
 
 
@@ -38,11 +53,12 @@ int main( int argc, char *argv[] )
 	int    image_width = 1000;
 	int    image_height = 1000;
 	int    max = 1000;
+	int    num_threads = 1;   // how many threads calculate the image
 
 	// For each command line argument given,
 	// override the appropriate configuration value.
 
-	while((c = getopt(argc,argv,"x:y:s:W:H:m:o:h"))!=-1) {
+	while((c = getopt(argc,argv,"x:y:s:W:H:m:o:t:h"))!=-1) {
 		switch(c) 
 		{
 			case 'x':
@@ -66,11 +82,20 @@ int main( int argc, char *argv[] )
 			case 'o':
 				outfile = optarg;
 				break;
+			case 't':
+				num_threads = atoi(optarg);
+				break;
 			case 'h':
 				show_help();
 				exit(1);
 				break;
 		}
+	}
+
+	// Number of threads must be from 1 to 20
+	if(num_threads < 1 || num_threads > MAX_THREADS) {
+		fprintf(stderr, "mandel: -t must be between 1 and %d\n", MAX_THREADS);
+		exit(1);
 	}
 
 	// Calculate y scale based on x scale (settable) and image sizes in X and Y (settable)
@@ -86,7 +111,7 @@ int main( int argc, char *argv[] )
 	setImageCOLOR(img,0);
 
 	// Compute the Mandelbrot image
-	compute_image(img,xcenter-xscale/2,xcenter+xscale/2,ycenter-yscale/2,ycenter+yscale/2,max);
+	compute_image(img,xcenter-xscale/2,xcenter+xscale/2,ycenter-yscale/2,ycenter+yscale/2,max,num_threads);
 
 	// Save the image in the stated file.
 	storeJpegImageFile(img,outfile);
@@ -131,30 +156,70 @@ Compute an entire Mandelbrot image, writing each point to the given bitmap.
 Scale the image to the range (xmin-xmax,ymin-ymax), limiting iterations to "max"
 */
 
-void compute_image(imgRawImage* img, double xmin, double xmax, double ymin, double ymax, int max )
+void compute_image(imgRawImage* img, double xmin, double xmax, double ymin, double ymax, int max, int num_threads )
 {
-	int i,j;
+	pthread_t threads[MAX_THREADS];
+	thread_data data[MAX_THREADS];
+	int t;
 
-	int width = img->width;
 	int height = img->height;
 
-	// For every pixel in the image...
+	// Split the image into bands of rows, one band per thread.
+	// t*height/num_threads makes the bands cover every row,
+	// even when height does not divide evenly.
+	for(t=0;t<num_threads;t++) {
+		data[t].img = img;
+		data[t].xmin = xmin;
+		data[t].xmax = xmax;
+		data[t].ymin = ymin;
+		data[t].ymax = ymax;
+		data[t].max = max;
+		data[t].start_row = t * height / num_threads;
+		data[t].end_row = (t + 1) * height / num_threads;
 
-	for(j=0;j<height;j++) {
+		if(pthread_create(&threads[t], NULL, compute_rows, &data[t]) != 0) {
+			fprintf(stderr, "mandel: could not create thread %d\n", t);
+			exit(1);
+		}
+	}
+
+	// Wait for every thread to finish before returning
+	for(t=0;t<num_threads;t++) {
+		pthread_join(threads[t], NULL);
+	}
+}
+
+/*
+Thread function: calculates the rows start_row up to end_row of the image.
+The threads never write the same pixel, so no locking is needed.
+*/
+
+void *compute_rows( void *arg )
+{
+	thread_data *td = (thread_data *)arg;
+	int i,j;
+
+	int width = td->img->width;
+	int height = td->img->height;
+
+	// For every pixel in this thread's rows...
+	for(j=td->start_row;j<td->end_row;j++) {
 
 		for(i=0;i<width;i++) {
 
 			// Determine the point in x,y space for that pixel.
-			double x = xmin + i*(xmax-xmin)/width;
-			double y = ymin + j*(ymax-ymin)/height;
+			double x = td->xmin + i*(td->xmax-td->xmin)/width;
+			double y = td->ymin + j*(td->ymax-td->ymin)/height;
 
 			// Compute the iterations at that point.
-			int iters = iterations_at_point(x,y,max);
+			int iters = iterations_at_point(x,y,td->max);
 
 			// Set the pixel in the bitmap.
-			setPixelCOLOR(img,i,j,iteration_to_color(iters,max));
+			setPixelCOLOR(td->img,i,j,iteration_to_color(iters,td->max));
 		}
 	}
+
+	return NULL;
 }
 
 
@@ -169,7 +234,6 @@ int iteration_to_color( int iters, int max )
 	if(iters >= max) return 0;
 
 	// Points that escaped get a color that cycles with the iteration count
-	// so the edges of the set show bands of red, green and blue
 	int red   = (iters * 5)  % 256;
 	int green = (iters * 11) % 256;
 	int blue  = (iters * 17) % 256;
@@ -189,6 +253,7 @@ void show_help()
 	printf("-s <scale>  Scale of the image in Mandlebrot coordinates (X-axis). (default=4)\n");
 	printf("-W <pixels> Width of the image in pixels. (default=1000)\n");
 	printf("-H <pixels> Height of the image in pixels. (default=1000)\n");
+	printf("-t <num>    Number of threads to calculate the image, 1 to 20. (default=1)\n");
 	printf("-o <file>   Set output file. (default=mandel.bmp)\n");
 	printf("-h          Show this help text.\n");
 	printf("\nSome examples are:\n");

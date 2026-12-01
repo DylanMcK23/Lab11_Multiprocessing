@@ -1,6 +1,6 @@
 /*
  * Dylan McKinney
- * CPE2600-121 Lab 11 Multiprocessing - Creates 50 mandel frames using child processes
+ * CPE2600-121 Lab 12 Multithreading - Creates 50 mandel frames using child processes and threads
  * mandelmovie.c
  */
 
@@ -29,9 +29,10 @@ int main(int argc, char *argv[])
 	int width        = 1000;
 	int height       = 1000;
 	int max_iter     = 1000;
+	int num_threads  = 1;     // threads each mandel child uses (Lab 12)
 
 	// Read the command line with getopt
-	while((c = getopt(argc, argv, "n:f:W:H:m:h")) != -1) {
+	while((c = getopt(argc, argv, "n:f:W:H:m:t:h")) != -1) {
 		switch(c) {
 			case 'n':
 				num_children = atoi(optarg);
@@ -48,6 +49,9 @@ int main(int argc, char *argv[])
 			case 'm':
 				max_iter = atoi(optarg);
 				break;
+			case 't':
+				num_threads = atoi(optarg);
+				break;
 			case 'h':
 				show_help();
 				exit(0);
@@ -62,6 +66,10 @@ int main(int argc, char *argv[])
 	// Check the values make sense
 	if(num_children < 1 || num_frames < 1) {
 		fprintf(stderr, "mandelmovie: -n and -f must be 1 or greater\n");
+		exit(1);
+	}
+	if(num_threads < 1 || num_threads > 50) {
+		fprintf(stderr, "mandelmovie: -t must be between 1 and 50\n");
 		exit(1);
 	}
 	// More children than frames would never be used
@@ -85,13 +93,14 @@ int main(int argc, char *argv[])
 		double scale = START_SCALE * pow(END_SCALE / START_SCALE, ratio);
 
 		// Build the arguments for mandel as strings
-		char xstr[32], ystr[32], sstr[32], wstr[16], hstr[16], mstr[16], ostr[32];
+		char xstr[32], ystr[32], sstr[32], wstr[16], hstr[16], mstr[16], tstr[16], ostr[32];
 		snprintf(xstr, sizeof(xstr), "%.15f", ZOOM_X);
 		snprintf(ystr, sizeof(ystr), "%.15f", ZOOM_Y);
 		snprintf(sstr, sizeof(sstr), "%.10f", scale);
 		snprintf(wstr, sizeof(wstr), "%d", width);
 		snprintf(hstr, sizeof(hstr), "%d", height);
 		snprintf(mstr, sizeof(mstr), "%d", max_iter);
+		snprintf(tstr, sizeof(tstr), "%d", num_threads);
 		snprintf(ostr, sizeof(ostr), "mandel%d.jpg", frame);
 
 		pid_t pid = fork();
@@ -104,7 +113,7 @@ int main(int argc, char *argv[])
 		else if(pid == 0) {
 			// Child: replace this process with the mandel program
 			char *args[] = {"./mandel", "-x", xstr, "-y", ystr, "-s", sstr,
-			                "-W", wstr, "-H", hstr, "-m", mstr, "-o", ostr, NULL};
+			                "-W", wstr, "-H", hstr, "-m", mstr, "-t", tstr, "-o", ostr, NULL};
 			execv("./mandel", args);
 
 			// Only reached if execv failed
@@ -136,5 +145,6 @@ static void show_help(void)
 	printf("-W <pixels> Width of each image in pixels. (default=1000)\n");
 	printf("-H <pixels> Height of each image in pixels. (default=1000)\n");
 	printf("-m <max>    Max iterations per point. (default=1000)\n");
+	printf("-t <num>    Threads used by each mandel child, 1 to 20. (default=1)\n");
 	printf("-h          Show this help text.\n");
 }
